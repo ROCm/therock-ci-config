@@ -24,6 +24,7 @@ FIXTURE = {
         "linux": {
             "default": [{"label": "linux-default", "weight": 1.0}],
             "small": [{"label": "linux-small", "weight": 1.0}],
+            "medium": [{"label": "linux-medium", "weight": 1.0}],
             "bump": [{"label": "linux-bump", "weight": 1.0}],
             "sanitizer": [{"label": "linux-sanitizer", "weight": 1.0}],
         },
@@ -36,7 +37,14 @@ FIXTURE = {
                 "test-runs-on-labels": [{"label": "gfx94x-weighted", "weight": 1.0}],
                 "test-runs-on-multi-gpu": "gfx94x-8gpu",
             }
-        }
+        },
+        # A deliberately disabled family, as the real config expresses it.
+        "gfx103x": {
+            "linux": {
+                "test-runs-on": "",
+                "_comment_disabled": "failure rate is 45%",
+            }
+        },
     },
 }
 
@@ -54,8 +62,8 @@ class CliTestCase(unittest.TestCase):
         path = self.config_dir / CONFIG_FILENAME
         path.write_text(payload if isinstance(payload, str) else json.dumps(payload))
 
-    def run_cli(self, *args, expect_code=0):
-        """Invoke main() with --config-path injected; returns stripped stdout."""
+    def run_cli_streams(self, *args, expect_code=0):
+        """Invoke main() with --config-path injected; returns (stdout, stderr)."""
         stdout, stderr = io.StringIO(), io.StringIO()
         argv = [args[0], f"--config-path={self.config_dir}", *args[1:]]
         with redirect_stdout(stdout), redirect_stderr(stderr):
@@ -63,7 +71,15 @@ class CliTestCase(unittest.TestCase):
         self.assertEqual(
             code, expect_code, f"stdout={stdout.getvalue()} stderr={stderr.getvalue()}"
         )
-        return stdout.getvalue().strip()
+        return stdout.getvalue().strip(), stderr.getvalue()
+
+    def run_cli(self, *args, expect_code=0):
+        """Invoke main(); returns stripped stdout."""
+        return self.run_cli_streams(*args, expect_code=expect_code)[0]
+
+    def run_cli_stderr(self, *args, expect_code=0):
+        """Invoke main(); returns stderr."""
+        return self.run_cli_streams(*args, expect_code=expect_code)[1]
 
 
 class TestBuildRunner(CliTestCase):
@@ -86,12 +102,49 @@ class TestBuildRunner(CliTestCase):
             "windows-default",
         )
 
-    def test_sanitizer_variant_overrides_pool(self):
+    def test_sanitizer_variant_overrides_the_large_pool(self):
         self.assertEqual(
             self.run_cli(
-                "build-runner", "--platform=linux", "--pool=small", "--variant=asan"
+                "build-runner", "--platform=linux", "--pool=large", "--variant=asan"
             ),
             "linux-sanitizer",
+        )
+
+    def test_sanitizer_variant_leaves_small_and_medium_alone(self):
+        """Mirrors TheRock: small/medium lack the memory need that justifies
+        escalating to the scarce large sanitizer pool."""
+        for pool, expected in (("small", "linux-small"), ("medium", "linux-medium")):
+            with self.subTest(pool=pool):
+                self.assertEqual(
+                    self.run_cli(
+                        "build-runner",
+                        "--platform=linux",
+                        f"--pool={pool}",
+                        "--variant=asan",
+                    ),
+                    expected,
+                )
+
+    def test_sanitizer_falls_back_to_default_without_a_sanitizer_pool(self):
+        # Windows has only "default", matching the real config.
+        self.assertEqual(
+            self.run_cli("build-runner", "--platform=windows", "--variant=asan"),
+            "windows-default",
+        )
+
+    def test_native_package_uses_small_then_medium_for_sanitizer(self):
+        self.assertEqual(
+            self.run_cli("build-runner", "--platform=linux", "--pool=native_package"),
+            "linux-small",
+        )
+        self.assertEqual(
+            self.run_cli(
+                "build-runner",
+                "--platform=linux",
+                "--pool=native_package",
+                "--variant=asan",
+            ),
+            "linux-medium",
         )
 
     def test_bump_trigger_overrides_pool(self):
@@ -187,6 +240,20 @@ class TestFallback(CliTestCase):
             "ubuntu-26.04",
         )
 
+    def test_fallback_emit_errors_are_reported_not_raised(self):
+        """emit() can fail on the fallback path too; it must still exit 1 with a
+        message rather than escaping main() as a traceback."""
+        (self.config_dir / CONFIG_FILENAME).unlink()
+        os.environ.pop("GITHUB_OUTPUT", None)
+        stderr = self.run_cli_stderr(
+            "build-runner",
+            "--platform=linux",
+            "--output=github",
+            "--fallback=ubuntu-26.04",
+            expect_code=1,
+        )
+        self.assertIn("error: --output=github requires GITHUB_OUTPUT", stderr)
+
     def test_missing_config_without_fallback_fails(self):
         (self.config_dir / CONFIG_FILENAME).unlink()
         self.run_cli("build-runner", "--platform=linux", expect_code=1)
@@ -219,6 +286,24 @@ class TestGpuRunner(CliTestCase):
             ),
             "gfx94x-8gpu",
         )
+
+    def test_disabled_family_resolves_to_an_empty_label(self):
+        """An empty label is the config's "disabled" sentinel, not an error.
+        Callers skip on empty, as TheRock's fetch_test_configurations.py does."""
+        self.assertEqual(
+            self.run_cli("gpu-runner", "--family=gfx103x", "--platform=linux"), ""
+        )
+
+    def test_unknown_key_lists_only_real_keys(self):
+        stderr = self.run_cli_stderr(
+            "gpu-runner",
+            "--family=gfx103x",
+            "--platform=linux",
+            "--key=test-runs-on-16gpu",
+            expect_code=1,
+        )
+        self.assertIn("test-runs-on", stderr)
+        self.assertNotIn("_comment_disabled", stderr)
 
     def test_unknown_family_fails(self):
         self.run_cli("gpu-runner", "--family=gfx999", "--platform=linux", expect_code=1)

@@ -10,30 +10,38 @@ workflows) can resolve a label without importing ci_config_api:
     python ci-config/ci_config_cli.py build-runner --platform=linux --pool=small
 
 GitHub evaluates `runs-on` before a runner is allocated, so a workflow cannot
-resolve its own label. Invoke this in a prior job and feed the output forward:
+resolve its own label. Invoke this in a prior job and feed the output forward.
+A skipped checkout leaves this script missing too, so the fallback for that case
+belongs in the workflow rather than in --fallback:
 
     jobs:
       resolve:
         runs-on: ubuntu-26.04
         outputs:
-          runner: ${{ steps.pick.outputs.label }}
+          runner: ${{ steps.pick.outputs.label || steps.fallback.outputs.label }}
         steps:
           - uses: actions/checkout@v4
+            id: checkout
             with:
               repository: ROCm/therock-ci-config
               path: ci-config
             continue-on-error: true
           - id: pick
+            if: steps.checkout.outcome == 'success'
             run: |
               python ci-config/ci_config_cli.py build-runner \
-                --platform=linux --pool=small \
-                --output=github --fallback=ubuntu-26.04
+                --platform=linux --pool=small --output=github
+          - id: fallback
+            if: steps.checkout.outcome != 'success'
+            run: echo "label=ubuntu-26.04" >> "$GITHUB_OUTPUT"
       build:
         needs: resolve
         runs-on: ${{ needs.resolve.outputs.runner }}
 
 Exit codes:
-    0  label resolved (or --fallback used for a missing config)
+    0  label resolved (or --fallback used for a missing config file). A
+       deliberately disabled GPU family resolves to an empty label; callers
+       should treat empty as "no runner, skip this job".
     1  config present but malformed, or the requested pool does not exist
 """
 
@@ -52,7 +60,20 @@ from ci_config_api import CONFIG_FILENAME, ConfigError, config_exists, load_conf
 
 # "large" is the caller-facing name for the unqualified pool.
 POOL_ALIASES = {"large": "default"}
-BUILD_POOLS = ("default", "large", "small", "medium", "bump", "sanitizer")
+BUILD_POOLS = (
+    "default",
+    "large",
+    "small",
+    "medium",
+    "native_package",
+    "bump",
+    "sanitizer",
+)
+
+# Tiers that keep their own pool for sanitizer builds rather than escalating to
+# the large sanitizer pool. Mirrors the size guard in TheRock's
+# select_build_runner.
+SANITIZER_EXEMPT_POOLS = ("small", "medium", "native_package")
 
 
 def _load_quietly(config_path: Path | None):
@@ -102,14 +123,27 @@ def resolve_build_pool(
     """Resolve which build pool to draw from.
 
     Precedence matches TheRock's select_build_runner so the two cannot drift:
-    sanitizer variants and bump PRs override the requested pool, and a platform
-    without the requested pool falls back to 'default'.
+
+    1. Sanitizer variants take the sanitizer pool, but only from the large tier.
+       Small and medium stages keep their own pools since they do not need the
+       extra memory headroom, and routing them to the large sanitizer pool
+       would spend scarce capacity on builds that cannot use it.
+    2. submodule_bump PRs take the bump pool, isolating them from the weighted
+       Azure/AWS split.
+    3. native_package (deb/rpm) jobs take medium for sanitizer builds, because
+       artifact extraction creates disk pressure, and small otherwise.
+
+    A platform without the resolved pool falls back to 'default'.
     """
-    if "san" in variant and "sanitizer" in platform_pools:
-        return "sanitizer"
+    is_sanitizer = "san" in variant
+    if is_sanitizer and pool not in SANITIZER_EXEMPT_POOLS:
+        return "sanitizer" if "sanitizer" in platform_pools else "default"
     if "submodule_bump" in triggers and "bump" in platform_pools:
         return "bump"
-    resolved = POOL_ALIASES.get(pool, pool)
+    if pool == "native_package":
+        resolved = "medium" if is_sanitizer else "small"
+    else:
+        resolved = POOL_ALIASES.get(pool, pool)
     return resolved if resolved in platform_pools else "default"
 
 
@@ -171,13 +205,17 @@ def cmd_gpu_runner(args: argparse.Namespace, rng: random.Random) -> str:
     if weighted:
         print(f"[therock-ci-config] {context}", file=sys.stderr)
         return select_weighted_label(weighted, rng, context)
-    label = platform_entry.get(args.key)
-    if not label:
-        raise ConfigError(
-            f"{context}: not configured. "
-            f"Known keys: {sorted(k for k in platform_entry if not k.endswith('-labels'))}"
+    if args.key not in platform_entry:
+        known = sorted(
+            k
+            for k in platform_entry
+            if not k.endswith("-labels") and not k.startswith("_comment")
         )
-    return label
+        raise ConfigError(f"{context}: not configured. Known keys: {known}")
+    # An empty label is the config's sentinel for a disabled family, not a
+    # misconfiguration. Emit it as-is so callers can skip on empty, the way
+    # TheRock's fetch_test_configurations.py does.
+    return platform_entry[args.key]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -213,8 +251,10 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--fallback",
         default=None,
-        help="Label to emit when the config is absent, for forks where the "
-        "checkout is skipped. A malformed config still fails.",
+        help="Label to emit when the config file is absent, e.g. --config-path "
+        "points at a checkout without it. Does not cover a skipped checkout, "
+        "which leaves this script missing too; handle that in the workflow. A "
+        "malformed config still fails.",
     )
 
     parser = argparse.ArgumentParser(
@@ -267,17 +307,15 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     rng = random.Random(args.seed) if args.seed is not None else random.SystemRandom()
 
-    if args.fallback is not None and not config_exists(args.config_path):
-        # Missing config is expected on forks, where the checkout is skipped.
-        print(
-            f"[therock-ci-config] No {CONFIG_FILENAME} found, using fallback: {args.fallback}",
-            file=sys.stderr,
-        )
-        emit(args.fallback, args.output, args.name)
-        return 0
-
     try:
-        label = args.func(args, rng)
+        if args.fallback is not None and not config_exists(args.config_path):
+            print(
+                f"[therock-ci-config] No {CONFIG_FILENAME} found, using fallback: {args.fallback}",
+                file=sys.stderr,
+            )
+            label = args.fallback
+        else:
+            label = args.func(args, rng)
         emit(label, args.output, args.name)
     except ConfigError as e:
         print(f"error: {e}", file=sys.stderr)
