@@ -110,10 +110,10 @@
             "count": 5
           }
         ],
-        "test-runs-on-sandbox": "linux-gfx942-1gpu-asan-sandbox-rocm",
+        "test-runs-on-sandbox": "linux-gfx942-gpu-rocm-asan-sandbox",
         "test-runs-on-sandbox-labels": [
           {
-            "label": "linux-gfx942-1gpu-asan-sandbox-rocm",
+            "label": "linux-gfx942-gpu-rocm-asan-sandbox",
             "weight": 1.0,
             "count": 4
           }
@@ -155,10 +155,10 @@
             "count": 9
           }
         ],
-        "test-runs-on-sandbox": "linux-gfx950-1gpu-asan-sandbox-rocm",
+        "test-runs-on-sandbox": "linux-gfx950-gpu-rocm-asan-sandbox",
         "test-runs-on-sandbox-labels": [
           {
-            "label": "linux-gfx950-1gpu-asan-sandbox-rocm",
+            "label": "linux-gfx950-gpu-rocm-asan-sandbox",
             "weight": 1.0,
             "count": 4
           }
