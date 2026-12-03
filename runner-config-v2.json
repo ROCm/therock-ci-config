@@ -175,7 +175,7 @@
           {
             "label": "linux-gfx950-1gpu-crusoe-rocm",
             "weight": 1.0,
-            "count": 3
+            "count": 4
           }
         ],
         "test-runs-on-multi-gpu-apptainer-labels": [
