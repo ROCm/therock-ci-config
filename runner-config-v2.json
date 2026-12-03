@@ -118,7 +118,7 @@
             "count": 4
           }
         ],
-        "test-runs-on-2gpu-sandbox": "linux-gfx942-2gpu-rocm-asan-sandbox",
+        "test-runs-on-multi-gpu-sandbox": "linux-gfx942-2gpu-rocm-asan-sandbox",
         "test-runs-on-multi-gpu": "linux-gfx942-8gpu-ossci-rocm",
         "test-runs-on-multi-gpu-labels": [
           {
@@ -164,7 +164,7 @@
             "count": 4
           }
         ],
-        "test-runs-on-2gpu-sandbox": "linux-gfx950-2gpu-rocm-asan-sandbox",
+        "test-runs-on-multi-gpu-sandbox": "linux-gfx950-2gpu-rocm-asan-sandbox",
         "test-runs-on-multi-gpu": "linux-gfx950-8gpu-ccs-ossci-rocm",
         "test-runs-on-multi-gpu-labels": [
           {
