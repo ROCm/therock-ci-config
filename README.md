@@ -32,6 +32,80 @@ runners = config.build_runners
 labels = config.get_gpu_runner_labels()
 ```
 
+## CLI
+
+For consumers that are not already Python scripts, `ci_config_cli.py` resolves a
+label without importing the API:
+
+```bash
+python ci-config/ci_config_cli.py build-runner --platform=linux --pool=small
+# az-linux-scale-rocm-small-prod
+
+python ci-config/ci_config_cli.py gpu-runner --family=gfx94x --platform=linux
+# linux-gfx942-1gpu-ccs-csp-ossci-rocm
+```
+
+GitHub evaluates `runs-on` before allocating a runner, so a job cannot resolve
+its own label. Run this in a prior job and pass the result forward. A skipped
+checkout leaves the script itself missing, so that fallback belongs in the
+workflow rather than in `--fallback`:
+
+```yaml
+jobs:
+  resolve:
+    runs-on: ubuntu-26.04
+    outputs:
+      runner: ${{ steps.pick.outputs.label || steps.fallback.outputs.label }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          repository: ROCm/therock-ci-config
+          path: ci-config
+        continue-on-error: true
+      - id: pick
+        if: steps.checkout.outcome == 'success'
+        run: |
+          python ci-config/ci_config_cli.py build-runner \
+            --platform=linux --pool=small --output=github
+      - id: fallback
+        if: steps.checkout.outcome != 'success'
+        run: echo "label=ubuntu-26.04" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve
+    runs-on: ${{ needs.resolve.outputs.runner }}
+```
+
+### Options
+
+| Flag | Description |
+|------|-------------|
+| `--platform` | `linux` or `windows` |
+| `--pool` | `default`/`large`, `small`, `medium`, `native_package`, `bump`, `sanitizer`. Falls back to `default` if the platform lacks the pool |
+| `--variant` | Build variant; anything containing `san` uses the sanitizer pool |
+| `--trigger` | Repeatable; `submodule_bump` uses the bump pool |
+| `--output` | `plain` (stdout), `github` (appends to `$GITHUB_OUTPUT`), `json` |
+| `--name` | Output key for `github`/`json` (default `label`) |
+| `--seed` | Reproducible weighted pick; otherwise random per invocation |
+| `--fallback` | Label to emit when the config file is **absent**. A **malformed** config still fails |
+
+Pool precedence matches TheRock's `select_build_runner` so the two cannot drift:
+
+1. `san` variants take the sanitizer pool — but only from the large tier.
+   `small`, `medium`, and `native_package` keep their own pools, since they do
+   not need the memory headroom that justifies the scarce sanitizer capacity.
+2. `submodule_bump` takes the bump pool, isolating bumps from the weighted split.
+3. `native_package` takes `medium` for sanitizer builds (artifact extraction
+   causes disk pressure) and `small` otherwise.
+
+Exit codes: `0` resolved (or fallback used), `1` malformed config or unknown
+platform/family/pool.
+
+A deliberately disabled GPU family (`"test-runs-on": ""` in the config) resolves
+to an empty label with exit `0`. Treat empty as "no runner, skip this job" —
+only an unknown key is an error.
+
 ## API Reference
 
 ```python
