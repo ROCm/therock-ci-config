@@ -39,11 +39,11 @@
         },
         {
           "label": "az-linux-scale-rocm-small-prod",
-          "weight": 1.0
+          "weight": 0.0
         },
         {
           "label": "az-linux-scale-rocm-small-dev",
-          "weight": 0.0
+          "weight": 1.0
         }
       ],
       "medium": [
@@ -67,6 +67,10 @@
         },
         {
           "label": "az-linux-scale-rocm-default-prod",
+          "weight": 0.0
+        },
+        {
+          "label": "az-linux-scale-rocm-default-dev",
           "weight": 1.0
         }
       ],
@@ -81,6 +85,10 @@
         },
         {
           "label": "az-linux-scale-rocm-asan-prod-2",
+          "weight": 0.0
+        },
+        {
+          "label": "az-linux-scale-rocm-asan-dev",
           "weight": 1.0
         }
       ]
@@ -101,6 +109,10 @@
         },
         {
           "label": "az-windows-scale-rocm-default-prod",
+          "weight": 0.0
+        },
+        {
+          "label": "az-windows-scale-rocm-default-dev",
           "weight": 1.0
         }
       ]
