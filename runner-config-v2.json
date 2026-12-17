@@ -223,7 +223,15 @@
         "test-runs-on-wsl": "wsl-gfx1101-gpu-rocm"
       },
       "windows": {
-        "test-runs-on": "windows-gfx110X-gpu-rocm"
+        "test-runs-on": "windows-gfx110X-gpu-rocm",
+        "test-runs-on-2gpu": "windows-gfx110X-2gpu-rocm",
+        "test-runs-on-2gpu-labels": [
+          {
+            "label": "windows-gfx110X-2gpu-rocm",
+            "weight": 1.0,
+            "count": 1
+          }
+        ]
       }
     },
     "gfx1151": {
