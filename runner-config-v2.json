@@ -307,12 +307,12 @@
     },
     "gfx103x": {
       "linux": {
-        "test-runs-on": "linux-gfx1030-gpu-rocm",
+        "test-runs-on": "linux-gfx103X-gpu-rocm",
         "test-runs-on-labels": [
           {
-            "label": "linux-gfx1030-gpu-rocm",
+            "label": "linux-gfx103X-gpu-rocm",
             "weight": 1.0,
-            "count": 4
+            "count": 9
           }
         ]
       },
