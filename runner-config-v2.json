@@ -307,8 +307,14 @@
     },
     "gfx103x": {
       "linux": {
-        "test-runs-on": "",
-        "_comment_disabled": "label: linux-gfx1030-gpu-rocm, count: 2, failure rate is 45%, component test failures"
+        "test-runs-on": "linux-gfx1030-gpu-rocm",
+        "test-runs-on-labels": [
+          {
+            "label": "linux-gfx1030-gpu-rocm",
+            "weight": 1.0,
+            "count": 4
+          }
+        ]
       },
       "windows": {
         "test-runs-on": "",
@@ -317,8 +323,14 @@
     },
     "gfx1150": {
       "linux": {
-        "test-runs-on": "",
-        "_comment_disabled": "label: linux-gfx1150-gpu-rocm, count: 2, failure rate is 30%, sanity check failure"
+        "test-runs-on": "linux-gfx1150-gpu-rocm",
+        "test-runs-on-labels": [
+          {
+            "label": "linux-gfx1150-gpu-rocm",
+            "weight": 1.0,
+            "count": 11
+          }
+        ]
       }
     },
     "gfx1153": {
