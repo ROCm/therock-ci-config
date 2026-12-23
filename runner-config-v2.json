@@ -351,8 +351,15 @@
     },
     "gfx125x": {
       "linux": {
-        "_comment": "NOTE: MI455 runner supply is very limited, only use for a narrow set of designated workflow runs. Label: linux-mi455-gpu-rocm",
-        "test-runs-on": "linux-mi455-gpu-rocm"
+        "_comment": "NOTE: only in use for designated workflow runs. Each node = 4 GPUs.",
+        "test-runs-on": "linux-mi455-gpu-rocm",
+        "test-runs-on-labels": [
+          {
+            "label": "linux-mi455-gpu-rocm",
+            "weight": 1.0,
+            "count": 7
+          }
+        ]
       }
     }
   }
