@@ -206,7 +206,7 @@
             "linux-gfx950-1gpu-crusoe-rocm",
             "linux-gfx950-8gpu-crusoe-rocm"
           ],
-          "repositories": ["ROCm/TheRock", "ROCm/rocm-libraries"]
+          "repositories": ["ROCm/TheRock"]
         }
       }
     },
